@@ -1,0 +1,105 @@
+{
+  "experiment": "lgb_raw_debug",
+  "feature_set": "raw",
+  "num_features": 13,
+  "oof_mae_raw": 5.781947,
+  "oof_mae_zero_sum": 5.777952,
+  "folds": [
+    {
+      "fold": 1,
+      "train_dates": [
+        361,
+        408
+      ],
+      "val_dates": [
+        409,
+        432
+      ],
+      "best_iteration": 116,
+      "mae_raw": 5.572282,
+      "mae_zero_sum": 5.567069
+    },
+    {
+      "fold": 2,
+      "train_dates": [
+        361,
+        432
+      ],
+      "val_dates": [
+        433,
+        456
+      ],
+      "best_iteration": 300,
+      "mae_raw": 5.871243,
+      "mae_zero_sum": 5.868478
+    },
+    {
+      "fold": 3,
+      "train_dates": [
+        361,
+        456
+      ],
+      "val_dates": [
+        457,
+        480
+      ],
+      "best_iteration": 300,
+      "mae_raw": 5.902317,
+      "mae_zero_sum": 5.898308
+    }
+  ],
+  "top_features": [
+    {
+      "feature": "ask_size",
+      "gain": 46815.3
+    },
+    {
+      "feature": "bid_size",
+      "gain": 37700.15
+    },
+    {
+      "feature": "matched_size",
+      "gain": 35242.59
+    },
+    {
+      "feature": "seconds_in_bucket",
+      "gain": 30232.48
+    },
+    {
+      "feature": "imbalance_size",
+      "gain": 28786.24
+    },
+    {
+      "feature": "stock_id",
+      "gain": 24802.09
+    },
+    {
+      "feature": "wap",
+      "gain": 21738.28
+    },
+    {
+      "feature": "reference_price",
+      "gain": 20176.99
+    },
+    {
+      "feature": "ask_price",
+      "gain": 19687.21
+    },
+    {
+      "feature": "bid_price",
+      "gain": 18470.84
+    },
+    {
+      "feature": "far_price",
+      "gain": 16829.87
+    },
+    {
+      "feature": "near_price",
+      "gain": 15894.4
+    },
+    {
+      "feature": "imbalance_buy_sell_flag",
+      "gain": 6172.69
+    }
+  ]
+}

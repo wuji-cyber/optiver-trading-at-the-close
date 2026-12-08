@@ -1,0 +1,24 @@
+{
+  "experiment": "transformer_top_v1_debug",
+  "arch": "transformer",
+  "num_cont_features": 103,
+  "oof_mae_raw": 5.75691,
+  "oof_mae_zero_sum": 5.756629,
+  "folds": [
+    {
+      "fold": 1,
+      "best_epoch": 4,
+      "mae_zero_sum": 5.550947
+    },
+    {
+      "fold": 2,
+      "best_epoch": 2,
+      "mae_zero_sum": 5.853473
+    },
+    {
+      "fold": 3,
+      "best_epoch": 5,
+      "mae_zero_sum": 5.865467
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "experiment": "gru_top_v1_debug",
+  "arch": "gru",
+  "num_cont_features": 103,
+  "oof_mae_raw": 5.763637,
+  "oof_mae_zero_sum": 5.755632,
+  "folds": [
+    {
+      "fold": 1,
+      "best_epoch": 3,
+      "mae_zero_sum": 5.547444
+    },
+    {
+      "fold": 2,
+      "best_epoch": 6,
+      "mae_zero_sum": 5.845111
+    },
+    {
+      "fold": 3,
+      "best_epoch": 6,
+      "mae_zero_sum": 5.874342
+    }
+  ]
+}

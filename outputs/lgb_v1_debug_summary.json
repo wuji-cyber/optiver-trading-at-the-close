@@ -1,0 +1,113 @@
+{
+  "experiment": "lgb_v1_debug",
+  "feature_set": "v1",
+  "num_features": 31,
+  "oof_mae_raw": 5.753575,
+  "oof_mae_zero_sum": 5.750551,
+  "folds": [
+    {
+      "fold": 1,
+      "train_dates": [
+        361,
+        408
+      ],
+      "val_dates": [
+        409,
+        432
+      ],
+      "best_iteration": 166,
+      "mae_raw": 5.542401,
+      "mae_zero_sum": 5.537747
+    },
+    {
+      "fold": 2,
+      "train_dates": [
+        361,
+        432
+      ],
+      "val_dates": [
+        433,
+        456
+      ],
+      "best_iteration": 131,
+      "mae_raw": 5.844834,
+      "mae_zero_sum": 5.842999
+    },
+    {
+      "fold": 3,
+      "train_dates": [
+        361,
+        456
+      ],
+      "val_dates": [
+        457,
+        480
+      ],
+      "best_iteration": 285,
+      "mae_raw": 5.87349,
+      "mae_zero_sum": 5.870907
+    }
+  ],
+  "top_features": [
+    {
+      "feature": "market_urgency",
+      "gain": 63888.63
+    },
+    {
+      "feature": "seconds_in_bucket",
+      "gain": 28719.99
+    },
+    {
+      "feature": "ref_wap_diff",
+      "gain": 27200.48
+    },
+    {
+      "feature": "matched_size",
+      "gain": 19595.56
+    },
+    {
+      "feature": "signed_imbalance_ratio",
+      "gain": 16302.86
+    },
+    {
+      "feature": "imbalance_size",
+      "gain": 15871.24
+    },
+    {
+      "feature": "wap_cs_diff",
+      "gain": 15548.43
+    },
+    {
+      "feature": "stock_id",
+      "gain": 11596.18
+    },
+    {
+      "feature": "wap_ret_60s_cs_diff",
+      "gain": 10650.33
+    },
+    {
+      "feature": "matched_imbalance",
+      "gain": 10234.1
+    },
+    {
+      "feature": "bid_size",
+      "gain": 9659.71
+    },
+    {
+      "feature": "liquidity_imbalance",
+      "gain": 9556.5
+    },
+    {
+      "feature": "near_wap_diff",
+      "gain": 9342.45
+    },
+    {
+      "feature": "ask_size",
+      "gain": 9014.16
+    },
+    {
+      "feature": "spread",
+      "gain": 8587.31
+    }
+  ]
+}

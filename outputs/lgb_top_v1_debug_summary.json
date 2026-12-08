@@ -1,0 +1,133 @@
+{
+  "experiment": "lgb_top_v1_debug",
+  "feature_set": "top_v1",
+  "num_features": 104,
+  "oof_mae_raw": 5.73408,
+  "oof_mae_zero_sum": 5.72928,
+  "folds": [
+    {
+      "fold": 1,
+      "train_dates": [
+        361,
+        408
+      ],
+      "val_dates": [
+        409,
+        432
+      ],
+      "best_iteration": 163,
+      "mae_raw": 5.527902,
+      "mae_zero_sum": 5.522624
+    },
+    {
+      "fold": 2,
+      "train_dates": [
+        361,
+        432
+      ],
+      "val_dates": [
+        433,
+        456
+      ],
+      "best_iteration": 273,
+      "mae_raw": 5.827427,
+      "mae_zero_sum": 5.824123
+    },
+    {
+      "fold": 3,
+      "train_dates": [
+        361,
+        456
+      ],
+      "val_dates": [
+        457,
+        480
+      ],
+      "best_iteration": 426,
+      "mae_raw": 5.846913,
+      "mae_zero_sum": 5.84109
+    }
+  ],
+  "top_features": [
+    {
+      "feature": "market_urgency",
+      "gain": 40336.06
+    },
+    {
+      "feature": "index_signed_imb",
+      "gain": 19602.75
+    },
+    {
+      "feature": "index_wap",
+      "gain": 19234.91
+    },
+    {
+      "feature": "seconds_in_bucket",
+      "gain": 18501.45
+    },
+    {
+      "feature": "ref_wap_cs_diff",
+      "gain": 16621.78
+    },
+    {
+      "feature": "stock_weight",
+      "gain": 15914.52
+    },
+    {
+      "feature": "urgency_cs_diff",
+      "gain": 15713.29
+    },
+    {
+      "feature": "matched_size",
+      "gain": 15647.16
+    },
+    {
+      "feature": "rolling_5d_stock_abs_tgt",
+      "gain": 15192.47
+    },
+    {
+      "feature": "signed_imb_vs_index",
+      "gain": 15073.66
+    },
+    {
+      "feature": "signed_imb_diff_10s",
+      "gain": 14306.66
+    },
+    {
+      "feature": "deseas_matched_ratio_20d",
+      "gain": 13441.94
+    },
+    {
+      "feature": "prev_day_stock_abs_tgt",
+      "gain": 13080.17
+    },
+    {
+      "feature": "wap_vs_index_bp",
+      "gain": 12186.51
+    },
+    {
+      "feature": "signed_log_imbalance",
+      "gain": 11863.16
+    },
+    {
+      "feature": "matched_growth_intraday",
+      "gain": 10271.57
+    },
+    {
+      "feature": "prev_day_same_sec_tgt",
+      "gain": 9961.42
+    },
+    {
+      "feature": "signed_imb_diff_60s",
+      "gain": 9548.01
+    },
+    {
+      "feature": "cs_ret_60s_dispersion",
+      "gain": 9508.82
+    },
+    {
+      "feature": "sec_cos",
+      "gain": 9425.19
+    }
+  ]
+}

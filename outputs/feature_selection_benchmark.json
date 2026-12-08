@@ -1,0 +1,127 @@
+[
+  {
+    "num_features": 104,
+    "oof_mae_raw": 5.73408,
+    "oof_mae_zs": 5.72928,
+    "fold_maes_zs": [
+      5.52262,
+      5.82412,
+      5.84109
+    ],
+    "elapsed_s": 76.9,
+    "name": "all_104 (对照基准)",
+    "dropped_corr_cols": null
+  },
+  {
+    "num_features": 84,
+    "oof_mae_raw": 5.73404,
+    "oof_mae_zs": 5.7297,
+    "fold_maes_zs": [
+      5.52321,
+      5.82384,
+      5.84206
+    ],
+    "elapsed_s": 65.0,
+    "name": "dedup_corr_098 (84维, 去|r|>=0.98)",
+    "dropped_corr_cols": [
+      "far_wap_diff",
+      "imbalance_buy_sell_flag",
+      "liquidity_imbalance",
+      "mid_price",
+      "near_wap_diff",
+      "obi_vs_index",
+      "pair_bid_ask",
+      "pair_far_ask",
+      "pair_far_bid",
+      "pair_far_wap",
+      "pair_nea_bid",
+      "pair_nea_wap",
+      "pair_ref_far",
+      "pair_ref_nea",
+      "pair_ref_wap",
+      "ref_wap_diff",
+      "signed_imbalance_ratio",
+      "trip_s_imb_mat_ask",
+      "urgency_cs_diff",
+      "wap"
+    ]
+  },
+  {
+    "num_features": 80,
+    "oof_mae_raw": 5.73366,
+    "oof_mae_zs": 5.72958,
+    "fold_maes_zs": [
+      5.52413,
+      5.82468,
+      5.83993
+    ],
+    "elapsed_s": 63.6,
+    "name": "no_triplets (80维, 删24个三元组)",
+    "dropped_corr_cols": null
+  },
+  {
+    "num_features": 69,
+    "oof_mae_raw": 5.73516,
+    "oof_mae_zs": 5.73029,
+    "fold_maes_zs": [
+      5.52491,
+      5.82365,
+      5.8423
+    ],
+    "elapsed_s": 63.2,
+    "name": "clean_lean (69维, 去0.998双胞胎+删三元组)",
+    "dropped_corr_cols": null
+  },
+  {
+    "num_features": 50,
+    "oof_mae_raw": 5.73577,
+    "oof_mae_zs": 5.73152,
+    "fold_maes_zs": [
+      5.52594,
+      5.82549,
+      5.84312
+    ],
+    "elapsed_s": 47.7,
+    "name": "gain_top50_dedup (50维, 纯训练集Gain)",
+    "dropped_corr_cols": null
+  },
+  {
+    "num_features": 60,
+    "oof_mae_raw": 5.73231,
+    "oof_mae_zs": 5.72856,
+    "fold_maes_zs": [
+      5.52146,
+      5.82343,
+      5.84078
+    ],
+    "elapsed_s": 54.7,
+    "name": "perm_pos2_dedup (60维, ≥2折样本外正向)",
+    "dropped_corr_cols": null
+  },
+  {
+    "num_features": 45,
+    "oof_mae_raw": 5.73242,
+    "oof_mae_zs": 5.72832,
+    "fold_maes_zs": [
+      5.52195,
+      5.82257,
+      5.84044
+    ],
+    "elapsed_s": 49.1,
+    "name": "perm_top45_dedup (45维, 精简45维)",
+    "dropped_corr_cols": null
+  },
+  {
+    "num_features": 30,
+    "oof_mae_raw": 5.73366,
+    "oof_mae_zs": 5.72932,
+    "fold_maes_zs": [
+      5.52443,
+      5.82197,
+      5.84156
+    ],
+    "elapsed_s": 44.2,
+    "name": "perm_top30_dedup (30维, 极致30维)",
+    "dropped_corr_cols": null
+  }
+]

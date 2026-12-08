@@ -1,0 +1,12 @@
+{
+  "mae_lgb_top_v1": 5.72928,
+  "mae_gru_top_v1": 5.755632,
+  "mae_transformer_top_v1": 5.756629,
+  "mae_champion_50_30_20": 5.726751,
+  "optimal_weights": [
+    0.6832,
+    0.1584,
+    0.1585
+  ],
+  "mae_optimal_ensemble": 5.725361
+}

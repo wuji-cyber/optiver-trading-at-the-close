@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+data/
+outputs/*.npy
+outputs/*.npz
+outputs/*.pkl
+outputs/*.pt
+*.log
+catboost_info/
