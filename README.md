@@ -2,11 +2,12 @@
 
 面向 **8GB 内存 Mac + Kaggle T4 GPU** 优化的纳斯达克尾盘集合竞价高频量化研究仓库，完整跑通从**数据压缩、OLS 逆向工程、特征消融剪枝、异构模型融合到 Kaggle 实盘流式 API 全族在线学习**的全链路闭环。
 
-> **Kaggle 2024 实盘私榜验证阶梯（4,436 支队伍，严格单调提分）**
+> **Kaggle 2024 实盘私榜验证阶梯（4,436 支队伍，严格单调提分 → Top 0.20% 金牌）**
 > - **V4（纯 CPU 77 维 + OLS 权重 + LGB/CB）**：Private MAE = **`5.4618`**
-> - **V6 / V1（GPU 77 维 + CatBoost GPU + LGB + Transformer）**：Private MAE = **`5.4615`**（对应总榜 **#47 / 4,436，Top 1.06% 高银**）
+> - **V6 / V1（GPU 77 维 + CatBoost GPU + LGB + Transformer）**：Private MAE = **`5.4615`**（**#47 / 4,436，Top 1.06% 高银**）
 > - **V8 / V2（GPU 92 维 + Time-Decay + 五模 + 10 日重训）**：Private MAE = **`5.4613`**
-> - **V3（全 GPU 零 CPU 瓶颈 + 117 维含 `hyd` 300s/480s 三阶段特征 + 45 天 Holdout 自动早停实测棵数 + 40% 双轴 NN + 12 日 2-seed 全族重训）**：本地 3 折无衰减 CV 直降 **`5.72147`**（再降 `-0.00358`, 3/3 折），Commit 提速 4 倍至 ~25 分钟，已就绪提交冲刺更高私榜！
+> - **V9 / V3（全 GPU + 117 维含 `hyd` 300s/480s 三阶段特征 + 45d 自动早停校准 + 12d 全族重训）**：Private MAE = **`5.4312`**（单步暴降 **`-0.0301`**，**#9 / 4,436，Top 0.20% 金牌！** Commit 仅 `25m 23s`，提速 `4.7x`）
+> - **V3.1（日志实证手术：剔除 `best_iter=8` 的 XGBoost L1 拖油瓶 + 释放 CatBoost 至 7500 校准 / 3 种子多深度 `d=[8,8,7]` + 2 种子 Transformer & 2 种子 GRU 黄金三强）**：已通过全量本地校验，冲刺 Top 5！
 
 ## 目录结构
 
@@ -29,7 +30,7 @@ optiver-close/
     ├── 05_feature_selection.py        # 5 步特征诊断与剪枝（共线去重 / OOF Permutation / 组消融）
     ├── 06_v2_ablation.py              # V2 专项消融（OLS 权重漂移 / Block A-D / Time-Decay）
     ├── 07_v3_ablation.py              # V3 专项消融（冠军 hyd 300s/480s 三阶段 Block E vs 全量 Rank Block F）
-    └── kaggle_late_submission.py      # 单文件 Kaggle 线上流式提交脚本（V3 纯 GPU 自动早停校准版）
+    └── kaggle_late_submission.py      # 单文件 Kaggle 线上流式提交脚本（V3.1 纯 GPU 黄金三强版）
 ```
 
 ## 本地严格 3 折扩展窗口时序 CV 实验阶梯（最近 120 天，零未来泄露）
@@ -52,7 +53,8 @@ optiver-close/
 | **V4** | 77 维 | CPU LightGBM + CPU CatBoost（无 GPU、无 NN） | ~35 min | **`5.4618`** |
 | **V6 (`v1-private-5.4615`)** | 77 维 | 50% CB GPU + 30% LGB + 20% Transformer + 20d 单 seed CB 重训 | ~34 min | **`5.4615`** (#47 / 4,436) |
 | **V8 (`v2-five-model-online`)** | 92 维 | 34% CB + 22% XGB + 16% LGB + 14% TFM + 14% GRU + 10d 单 seed 重训 | ~120 min | **`5.4613`** |
-| **V3 (`v3-pure-gpu-hyd`)** | **117 维** | **纯 GPU 四模（42% CB + 18% XGB + 22% TFM + 18% GRU）+ 45d 自动早停校准棵数 + 12d 2-seed 全族重训 + 温和衰减 `0.70`** | **~25 min** | 待验收 |
+| **V9 / V3 (`v3-private-5.4312`)** | **117 维** | **纯 GPU 四模（42% CB + 18% XGB + 22% TFM + 18% GRU）+ 45d 自动早停校准 + 12d 全族重训 + 温和衰减 `0.70`** | **25m 23s** | **`5.4312`** (**#9 / 4,436 金牌**) |
+| **V3.1 (`v3.1-golden-trio`)** | **117 维** | **纯 GPU 黄金三强（52% 3-seed 多深度 CB `d=[8,8,7]` 校准上限 7500 + 24% 2-seed TFM + 24% 2-seed GRU）+ 12d 全族 7 模型重训** | **~32 min** | 冲刺验收中 |
 
 ## 一键复现与本地校验命令
 

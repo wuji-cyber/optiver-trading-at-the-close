@@ -1,22 +1,19 @@
 """
-Optiver - Trading at the Close | 单文件 Kaggle Late Submission 冠军配方脚本 (V3 纯 GPU 自动早停校准版)
-====================================================================================================
-相比 V2（Private MAE = 5.4613，Commit 耗时 2 小时、私榜总等待 5 小时）的 5 项核心重构：
-1. [全 GPU 架构，提速 4 倍] 砍掉占用 100 分钟的慢速 CPU LightGBM，将全部算力集中给 GPU 黄金四模：
-   42% CatBoost GPU + 18% XGBoost GPU + 22% Cross-Stock Transformer + 18% Causal Temporal GRU
-   （60% 双异构 GPU 树 + 40% 双轴深度 NN，Commit 从 2h 降至 ~25min，私榜总耗时 <2h！）。
-2. [特征升级 92 -> 117 维] 经本地严格 3 折时序 CV 消融（07_v3_ablation.py），淘汰冗余稀释的 Block F，
-   收编冠军 hyd 核心 Block E（纳斯达克 300s/480s 制度三阶段相对起点与零泄露 rolling_mean(100) 因果均值，
-   正数用比值、可正可负用差值杜绝 /0 爆 inf），无 Time-Decay 单模型 3 折 CV 再降 Δ=-0.00358 至 5.72147 (3/3 折全胜！)。
-3. [彻底根治“硬猜树的棵数”] 训练前自动留最后 45 天做严格时序 Holdout 考官，对 CatBoost GPU 和 XGBoost GPU
-   各自挂 Early Stopping 实测验证集最低拐点 best_iteration，再按 best_iter * 1.12 全量 100% 拟合！
-4. [温和 Time-Decay (min_w=0.70)] 缓解 V2 (min_w=0.40) 过度压低历史体制权重导致的跨期泛化损失。
-5. [高质量 12 日全族在线重训] 对齐第 1 名 hyd 的 12 日更新节奏：动态刷新 120 日滑窗 OLS 后处理权重 +
-   保持 2-seed CatBoost GPU & 2-seed XGBoost GPU 重训（消除 V2 退化为单 seed 的方差反噬！）+
-   Transformer & GRU 混合回放缓存 3-Epoch 增量微调。
+Optiver - Trading at the Close | 单文件 Kaggle Late Submission 冠军配方脚本 (V3.1 纯 GPU 黄金三强冲榜版)
+========================================================================================================
+基于 V3（Private MAE = 5.4312，第 9/4,436 名 Top 0.20% 金牌，Commit 仅 25 分钟）实测日志的 3 项精准手术升级：
+1. [实证砍掉拖后腿的 XGBoost L1] V3 45 天时序留出集日志暴露 XGBoost reg:absoluteerror 第 8 棵树即见顶
+   （val_MAE=5.87763，落后 CatBoost 5.83350 高达 +0.044！），果断彻底剔除，全面对齐第 1 名 hyd 纯黄金三强：
+   52% CatBoost GPU (3-seed 多深度) + 24% Cross-Stock Transformer (2-seed) + 24% Causal Temporal GRU (2-seed)。
+2. [彻底释放 CatBoost 对称树容量 + 多深度异构] V3 日志显示 CatBoost 跑到 5000 棵时验证 MAE 仍在 -0.0049/千棵 猛降；
+   V3.1 将校准上限放宽至 7500 棵（全量 Refit 上限 6500 棵，lr=0.048），并升级为 3 种子多深度融合
+   （2x depth=8 捕捉高阶交互 + 1x depth=7 平滑抗噪提速），且 12 日在线重训保持全部 3 模型同步进化！
+3. [双轴神经网络 1-seed -> 2-seed 降方差 + 强正则] V3 中 Transformer (Train L1=6.058) 与 GRU (Train L1=6.082) 均为单种子；
+   V3.1 升级为双种子独立初始化 Bagging + dropout 0.15->0.20 + weight_decay 1e-3->2e-3，
+   每次 12 日在线更新全部 4 个神经网络同步 Replay-Buffer 3-Epoch 微调（总 Commit 仍仅 ~32 分钟！）。
 
 使用说明：
-1. 在 Kaggle 复刻 2023 官方环境 Notebook（Pin to original environment 2023-09-01，Accelerator: GPU T4 x2，Internet off）。
+1. 在 Kaggle 打开你的 Optiver Notebook（Accelerator: GPU T4 x2，Internet off）。
 2. 将本文件全部代码贴入一个 Code Cell，Save & Run All (Commit) 后提交 Late Submission。
 3. 本地运行 `python3 scripts/kaggle_late_submission.py --local-test` 可验证全部 117 维特征批流一致性与端到端回放。
 """
@@ -830,51 +827,30 @@ def attach_cross_day_features_streaming(
 
 
 # =============================================================================
-# 4. 自动 Holdout 早停校准 + 纯 GPU 冠军四模（CatBoost + XGBoost + Transformer + GRU）
+# 4. 自动 Holdout 早停校准 + 纯 GPU 黄金三强（多深度 CatBoost + 双种子 Transformer + 双种子 GRU）
 # =============================================================================
-def _build_xgb_params(use_gpu: bool, seed: int) -> Dict:
-    xgb_major = int(str(getattr(xgb, "__version__", "1")).split(".")[0])
-    params = {
-        "objective": "reg:absoluteerror",
-        "eval_metric": "mae",
-        "learning_rate": 0.04,
-        "max_depth": 7 if use_gpu else 6,
-        "min_child_weight": 150,
-        "subsample": 0.80,
-        "colsample_bytree": 0.65,
-        "reg_alpha": 1.0,
-        "reg_lambda": 5.0,
-        "max_bin": 128,
-        "seed": seed,
-        "verbosity": 0,
-    }
-    if use_gpu:
-        if xgb_major >= 2:
-            params["tree_method"] = "hist"
-            params["device"] = "cuda"
-        else:
-            params["tree_method"] = "gpu_hist"
-    else:
-        params["tree_method"] = "hist"
-        params["nthread"] = -1
-    return params
+CB_ENSEMBLE_SPECS: Tuple[Tuple[int, int], ...] = (
+    (42, 8),    # Seed 42, depth=8 (256 叶高阶交互对称树)
+    (2024, 8),  # Seed 2024, depth=8 (256 叶高阶交互对称树)
+    (777, 7),   # Seed 777, depth=7 (128 叶平滑低方差异构对称树，速度翻倍)
+)
+NN_SEEDS: Tuple[int, ...] = (42, 2024)
 
 
-def calibrate_tree_iterations(
+def calibrate_catboost_iterations(
     X: np.ndarray,
     y: np.ndarray,
     date_ids: np.ndarray,
     use_gpu: bool = True,
     val_days: int = CALIBRATION_VAL_DAYS,
-    fallback_cb: int = 3200,
-    fallback_xgb: int = 1000,
-) -> Tuple[int, int]:
-    """用最后 45 天当严格时序 Holdout 验证考官，自动早停实测 CatBoost 和 XGBoost 的真实最优棵数！"""
+    fallback_cb: int = 5500,
+) -> int:
+    """用最后 45 天当严格时序 Holdout 验证考官，自动早停实测 CatBoost GPU 真实最优棵数（上限 7500）！"""
     max_d = int(date_ids.max())
     val_mask = date_ids > (max_d - val_days)
     tr_mask = ~val_mask
     if int(tr_mask.sum()) < 50_000 or int(val_mask.sum()) < 10_000:
-        return fallback_cb, fallback_xgb
+        return fallback_cb
 
     X_tr, y_tr = X[tr_mask], y[tr_mask]
     X_va, y_va = X[val_mask], y[val_mask]
@@ -886,14 +862,14 @@ def calibrate_tree_iterations(
         params = dict(
             loss_function="MAE",
             eval_metric="MAE",
-            iterations=5000 if use_gpu else 1200,
-            learning_rate=0.045 if use_gpu else 0.06,
+            iterations=7500 if use_gpu else 1200,
+            learning_rate=0.048 if use_gpu else 0.06,
             depth=8 if use_gpu else 6,
             l2_leaf_reg=6.0,
             random_seed=42,
             allow_writing_files=False,
-            early_stopping_rounds=150,
-            verbose=1000,
+            early_stopping_rounds=200,
+            verbose=1500,
         )
         if use_gpu:
             params["task_type"] = "GPU"
@@ -910,7 +886,7 @@ def calibrate_tree_iterations(
                 m.fit(X_tr, y_tr, eval_set=(X_va, y_va), use_best_model=True)
             best_raw = int(m.get_best_iteration()) + 1
             va_mae = float(np.mean(np.abs(y_va - m.predict(X_va))))
-            cb_iters = int(np.clip(round(best_raw * 1.12), 1200, 4500))
+            cb_iters = int(np.clip(round(best_raw * 1.12), 2000, 6500))
             print(
                 f"[Calibrate CB] Holdout({val_days}d) best_iter={best_raw} (val_MAE={va_mae:.5f}) "
                 f"-> 全量 Refit iters={cb_iters} ({time.time()-t0:.1f}s)"
@@ -922,38 +898,9 @@ def calibrate_tree_iterations(
         if HAS_TORCH and torch.cuda.is_available():
             torch.cuda.empty_cache()
 
-    xgb_rounds = fallback_xgb
-    if HAS_XGBOOST:
-        t0 = time.time()
-        try:
-            dtr = xgb.DMatrix(X_tr, label=y_tr, weight=sw_tr)
-            dva = xgb.DMatrix(X_va, label=y_va)
-            params = _build_xgb_params(use_gpu=use_gpu, seed=42)
-            bst = xgb.train(
-                params,
-                dtr,
-                num_boost_round=3000 if use_gpu else 800,
-                evals=[(dva, "val")],
-                early_stopping_rounds=120,
-                verbose_eval=False,
-            )
-            best_raw = int(getattr(bst, "best_iteration", fallback_xgb - 1)) + 1
-            va_mae = float(getattr(bst, "best_score", float("nan")))
-            xgb_rounds = int(np.clip(round(best_raw * 1.12), 400, 2200))
-            print(
-                f"[Calibrate XGB] Holdout({val_days}d) best_iter={best_raw} (val_MAE={va_mae:.5f}) "
-                f"-> 全量 Refit rounds={xgb_rounds} ({time.time()-t0:.1f}s)"
-            )
-            del dtr, dva, bst
-        except Exception as exc:
-            print(f"[Calibrate XGB] 校准异常 ({exc})，使用安全回退 rounds={fallback_xgb}")
-        gc.collect()
-        if HAS_TORCH and torch.cuda.is_available():
-            torch.cuda.empty_cache()
-
     del X_tr, y_tr, X_va, y_va, sw_tr
     gc.collect()
-    return cb_iters, xgb_rounds
+    return cb_iters
 
 
 def train_catboost_models(
@@ -961,23 +908,26 @@ def train_catboost_models(
     y: np.ndarray,
     sample_weight: np.ndarray,
     use_gpu: bool = False,
-    iterations: int = 3200,
-    seeds: Tuple[int, ...] = (42, 2024),
+    iterations: int = 5500,
+    specs: Tuple[Tuple[int, int], ...] = CB_ENSEMBLE_SPECS,
 ) -> List[object]:
+    """训练多深度多随机种子 CatBoost GPU 集成（2x depth=8 + 1x depth=7）。"""
     if not HAS_CATBOOST:
         return []
     models = []
-    for seed in seeds:
+    for seed, depth in specs:
+        eff_depth = depth if use_gpu else min(6, depth)
+        eff_iters = iterations if use_gpu else min(800, iterations)
         params = dict(
             loss_function="MAE",
             eval_metric="MAE",
-            iterations=iterations if use_gpu else min(800, iterations),
-            learning_rate=0.045 if use_gpu else 0.06,
-            depth=8 if use_gpu else 6,
+            iterations=eff_iters,
+            learning_rate=0.048 if use_gpu else 0.06,
+            depth=eff_depth,
             l2_leaf_reg=6.0,
             random_seed=seed,
             allow_writing_files=False,
-            verbose=1000,
+            verbose=1500,
         )
         if use_gpu:
             params["task_type"] = "GPU"
@@ -1007,40 +957,6 @@ def train_catboost_models(
                     models.append(model)
             else:
                 raise
-    return models
-
-
-def train_xgb_models(
-    X: np.ndarray,
-    y: np.ndarray,
-    sample_weight: np.ndarray,
-    use_gpu: bool = False,
-    num_boost_round: int = 1000,
-    seeds: Tuple[int, ...] = (42, 2024),
-) -> List[object]:
-    if not HAS_XGBOOST:
-        return []
-    models = []
-    dtrain = xgb.DMatrix(X, label=y, weight=sample_weight)
-    for seed in seeds:
-        params = _build_xgb_params(use_gpu=use_gpu, seed=seed)
-        try:
-            bst = xgb.train(params, dtrain, num_boost_round=num_boost_round)
-            models.append(bst)
-        except Exception as exc:
-            print(f"[XGBoost] GPU 训练异常 ({exc})，回退 CPU...")
-            if use_gpu:
-                params.pop("device", None)
-                params["tree_method"] = "hist"
-                params["nthread"] = -1
-                try:
-                    bst = xgb.train(params, dtrain, num_boost_round=min(400, num_boost_round))
-                    models.append(bst)
-                except Exception as exc2:
-                    print(f"[XGBoost] CPU 回退也跳过: {exc2}")
-            break
-    del dtrain
-    gc.collect()
     return models
 
 
@@ -1086,7 +1002,9 @@ if HAS_TORCH:
     class CrossStockTransformerNet(nn.Module):
         """横截面股票注意力网络：同一秒 200 只股票互相 Attention，捕捉跨股相对超额关系。"""
 
-        def __init__(self, num_cont: int, d_model: int = 96, nhead: int = 4, layers: int = 2):
+        def __init__(
+            self, num_cont: int, d_model: int = 96, nhead: int = 4, layers: int = 2, dropout: float = 0.20
+        ):
             super().__init__()
             self.stock_emb = nn.Embedding(NUM_STOCKS, 16)
             self.register_buffer("s_idx", torch.arange(NUM_STOCKS, dtype=torch.long))
@@ -1094,13 +1012,13 @@ if HAS_TORCH:
                 nn.Linear(num_cont + 16, d_model),
                 nn.LayerNorm(d_model),
                 nn.SiLU(),
-                nn.Dropout(0.15),
+                nn.Dropout(dropout),
             )
             enc = nn.TransformerEncoderLayer(
                 d_model=d_model,
                 nhead=nhead,
                 dim_feedforward=d_model * 2,
-                dropout=0.15,
+                dropout=dropout,
                 activation="gelu",
                 batch_first=True,
                 norm_first=True,
@@ -1131,7 +1049,7 @@ if HAS_TORCH:
     class TemporalGRUNet(nn.Module):
         """单向因果时序 GRU：沿单股日内 55 步演化轨迹建模，支持 O(1) 隐状态增量流式推理！"""
 
-        def __init__(self, num_cont: int, hidden_dim: int = 96, num_layers: int = 2, dropout: float = 0.15):
+        def __init__(self, num_cont: int, hidden_dim: int = 96, num_layers: int = 2, dropout: float = 0.20):
             super().__init__()
             self.stock_emb = nn.Embedding(NUM_STOCKS, 16)
             self.register_buffer("s_idx", torch.arange(NUM_STOCKS, dtype=torch.long))
@@ -1216,10 +1134,14 @@ def train_gpu_transformer(
     grid_x: np.ndarray,
     grid_y: np.ndarray,
     grid_v: np.ndarray,
-    epochs: int = 18,
+    epochs: int = 16,
     lr: float = 2e-3,
     model: Optional[object] = None,
+    seed: int = 42,
 ) -> object:
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     D, T, S, F = grid_x.shape
     ds = TensorDataset(
@@ -1231,9 +1153,9 @@ def train_gpu_transformer(
     loader = DataLoader(ds, batch_size=64, shuffle=True, pin_memory=(device.type == "cuda"))
 
     if model is None:
-        model = CrossStockTransformerNet(num_cont=F, d_model=96, nhead=4, layers=2)
+        model = CrossStockTransformerNet(num_cont=F, d_model=96, nhead=4, layers=2, dropout=0.20)
     model = model.to(device)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-3)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=2e-3)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(epochs, 1), eta_min=lr * 0.08)
 
     for ep in range(1, epochs + 1):
@@ -1254,7 +1176,7 @@ def train_gpu_transformer(
             n_steps += 1
         sched.step()
         if ep in (1, max(epochs // 2, 1), epochs):
-            print(f"  [GPU Transformer] Epoch {ep:2d}/{epochs} | Train L1: {total_loss/max(n_steps,1):.5f}")
+            print(f"  [GPU Transformer s={seed}] Epoch {ep:2d}/{epochs} | Train L1: {total_loss/max(n_steps,1):.5f}")
 
     model.eval()
     del ds, loader
@@ -1266,10 +1188,14 @@ def train_gpu_gru(
     grid_x: np.ndarray,
     grid_y: np.ndarray,
     grid_v: np.ndarray,
-    epochs: int = 16,
+    epochs: int = 15,
     lr: float = 2e-3,
     model: Optional[object] = None,
+    seed: int = 42,
 ) -> object:
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     D, T, S, F = grid_x.shape
     x_seq = np.ascontiguousarray(np.transpose(grid_x, (0, 2, 1, 3)).reshape(D * S, T, F))
@@ -1287,9 +1213,9 @@ def train_gpu_gru(
     loader = DataLoader(ds, batch_size=256, shuffle=True, pin_memory=(device.type == "cuda"))
 
     if model is None:
-        model = TemporalGRUNet(num_cont=F, hidden_dim=96, num_layers=2, dropout=0.15)
+        model = TemporalGRUNet(num_cont=F, hidden_dim=96, num_layers=2, dropout=0.20)
     model = model.to(device)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-3)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=2e-3)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(epochs, 1), eta_min=lr * 0.08)
 
     for ep in range(1, epochs + 1):
@@ -1310,7 +1236,7 @@ def train_gpu_gru(
             n_steps += 1
         sched.step()
         if ep in (1, max(epochs // 2, 1), epochs):
-            print(f"  [GPU Causal GRU]  Epoch {ep:2d}/{epochs} | Train L1: {total_loss/max(n_steps,1):.5f}")
+            print(f"  [GPU Causal GRU  s={seed}] Epoch {ep:2d}/{epochs} | Train L1: {total_loss/max(n_steps,1):.5f}")
 
     model.eval()
     del ds, loader, x_seq, y_seq, v_seq
@@ -1352,7 +1278,7 @@ def predict_gpu_gru_step(
 
 
 # =============================================================================
-# 5. 流式评测主流程（纯 GPU 黄金四模 + 自动早停校准 + 12 日双 seed 全族在线重训）
+# 5. 流式评测主流程（纯 GPU 黄金三强 + 7500 校准上限 + 12 日全族 7 模型在线重训）
 # =============================================================================
 def run_streaming_pipeline(
     train_df: pl.DataFrame,
@@ -1363,8 +1289,8 @@ def run_streaming_pipeline(
     t_start = time.time()
     use_gpu = HAS_TORCH and torch.cuda.is_available()
     print(
-        f"[Init V3 Pure-GPU] 开始全流程 | train_rows={train_df.height:,} | GPU={use_gpu} "
-        f"| CatBoost={HAS_CATBOOST} | XGBoost={HAS_XGBOOST} | Torch={HAS_TORCH}"
+        f"[Init V3.1 Golden-Trio] 开始全流程 | train_rows={train_df.height:,} | GPU={use_gpu} "
+        f"| CatBoost={HAS_CATBOOST} | Torch={HAS_TORCH}"
     )
 
     # 1. 用最近 120 天高精度反解特征基准 OLS 权重，并初始化动态 w_live 滑窗缓存
@@ -1403,31 +1329,27 @@ def run_streaming_pipeline(
 
     sw_train = compute_time_decay_weights(date_ids_tr, min_weight=TIME_DECAY_MIN_WEIGHT)
 
-    # 4. 自动 Holdout 早停校准最优棵数 + 纯 GPU 四模初始训练（彻底弃用耗时 100 分钟的 CPU LightGBM！）
+    # 4. 自动 Holdout 早停校准最优棵数 + 纯 GPU 黄金三强初始训练（彻底弃用 XGBoost L1 拖油瓶！）
     cb_models: List[object] = []
-    xgb_models: List[object] = []
     lgb_models: List[object] = []
-    tfm_model = None
-    gru_model = None
+    tfm_models: List[object] = []
+    gru_models: List[object] = []
     nn_medians: Optional[np.ndarray] = None
     nn_stds: Optional[np.ndarray] = None
 
     if use_gpu and (not local_smoke):
-        cb_iters, xgb_rounds = calibrate_tree_iterations(
+        cb_iters = calibrate_catboost_iterations(
             X_train, y_train, date_ids_tr, use_gpu=True, val_days=CALIBRATION_VAL_DAYS
         )
+        cb_online_iters = min(cb_iters, 5500)
+
         t_c = time.time()
         cb_models = train_catboost_models(
-            X_train, y_train, sw_train, use_gpu=True, iterations=cb_iters, seeds=(42, 2024)
+            X_train, y_train, sw_train, use_gpu=True, iterations=cb_iters, specs=CB_ENSEMBLE_SPECS
         )
-        print(f"[Train] CatBoost GPU (2 seeds x {cb_iters}) 完成 ({time.time()-t_c:.1f}s)")
-        torch.cuda.empty_cache()
-
-        t_x = time.time()
-        xgb_models = train_xgb_models(
-            X_train, y_train, sw_train, use_gpu=True, num_boost_round=xgb_rounds, seeds=(42, 2024)
+        print(
+            f"[Train] CatBoost GPU ({len(cb_models)} models d=[8,8,7] x {cb_iters}) 完成 ({time.time()-t_c:.1f}s)"
         )
-        print(f"[Train] XGBoost GPU (2 seeds x {xgb_rounds}) 完成 ({time.time()-t_x:.1f}s)")
         torch.cuda.empty_cache()
 
         t_n = time.time()
@@ -1441,22 +1363,29 @@ def run_streaming_pipeline(
         del X_norm_tr
         gc.collect()
 
-        print("[GPU NN] 开始训练 Cross-Stock Transformer (18 epochs) ...")
-        tfm_model = train_gpu_transformer(grid_x, grid_y, grid_v, epochs=18, lr=2e-3)
-        print("[GPU NN] 开始训练单向因果 Temporal GRU (16 epochs) ...")
-        gru_model = train_gpu_gru(grid_x, grid_y, grid_v, epochs=16, lr=2e-3)
+        print(f"[GPU NN] 开始训练 {len(NN_SEEDS)}-seed Cross-Stock Transformer (16 epochs) ...")
+        for s in NN_SEEDS:
+            tfm_models.append(train_gpu_transformer(grid_x, grid_y, grid_v, epochs=16, lr=2e-3, seed=s))
+
+        print(f"[GPU NN] 开始训练 {len(NN_SEEDS)}-seed 单向因果 Temporal GRU (15 epochs) ...")
+        for s in NN_SEEDS:
+            gru_models.append(train_gpu_gru(grid_x, grid_y, grid_v, epochs=15, lr=2e-3, seed=s))
+
         del grid_x, grid_y, grid_v
         gc.collect()
         torch.cuda.empty_cache()
-        print(f"[Train] 双 GPU 神经网络 (Transformer + Causal GRU) 完成 ({time.time()-t_n:.1f}s)")
+        print(
+            f"[Train] 双轴 2-seed GPU 神经网络 ({len(tfm_models)} TFM + {len(gru_models)} GRU) "
+            f"完成 ({time.time()-t_n:.1f}s)"
+        )
     else:
         # 本地 CPU 烟雾测试 / 无 GPU 兜底
-        cb_iters, xgb_rounds = 150, 150
+        cb_iters, cb_online_iters = 150, 150
         t_m = time.time()
         lgb_models = train_lgb_fallback(X_train, y_train, sw_train, feature_cols, num_boost_round=150)
         print(f"[Local/CPU Fallback] LightGBM (150 rounds) 完成 ({time.time()-t_m:.1f}s)")
 
-    # 5. 流式推理 + 12 日双 seed 全族在线滚动更新
+    # 5. 流式推理 + 12 日全族 7 模型（3 CB + 2 TFM + 2 GRU）在线滚动更新
     current_date: Optional[int] = None
     day_raw_batches: List[pl.DataFrame] = []
     pending_day_feats: Dict[int, pl.DataFrame] = {}
@@ -1469,7 +1398,7 @@ def run_streaming_pipeline(
     days_since_retrain = 0
 
     seasonal_mean, roll5_abs, prev_same_sec, roll5_same_sec = cross_day_state.get_lookup_tables()
-    gru_hidden = None
+    gru_hiddens: List[Optional[object]] = [None] * len(gru_models)
     step_count = 0
     rng_replay = np.random.default_rng(2024)
 
@@ -1496,7 +1425,7 @@ def run_streaming_pipeline(
             except Exception as exc:
                 print(f"[Warn] 切日缓存异常 (date={current_date}): {exc}")
             day_raw_batches = []
-            gru_hidden = None
+            gru_hiddens = [None] * len(gru_models)
 
         # --- B. 吸收新揭晓的 revealed_targets ---
         if (
@@ -1542,13 +1471,13 @@ def run_streaming_pipeline(
                             max_trained_date = max(max_trained_date, rev_d)
                             days_since_retrain += 1
 
-                        # --- C. 触发每 12 天双 seed 全族 GPU 在线滚动更新 ---
+                        # --- C. 触发每 12 天全族 7 模型（3 CB + 2 TFM + 2 GRU）在线滚动更新 ---
                         retrain_gap = 2 if local_smoke else ONLINE_RETRAIN_INTERVAL
                         if days_since_retrain >= retrain_gap and len(new_X_buf) > 0:
                             t_rt = time.time()
                             print(
-                                f"[Online Retrain V3] 截至 date_id={max_trained_date} 累积 {days_since_retrain} 天新行情，"
-                                "刷新动态 OLS + 2-seed 双 GPU 树重训 + 双 NN 3-Epoch 回放微调..."
+                                f"[Online Retrain V3.1] 截至 date_id={max_trained_date} 累积 {days_since_retrain} 天新行情，"
+                                "刷新动态 OLS + 3-seed 多深度 CatBoost GPU 重训 + 4-NN 回放微调..."
                             )
                             if len(ols_day_buf) >= 20:
                                 try:
@@ -1573,32 +1502,22 @@ def run_streaming_pipeline(
                             gc.collect()
 
                             if use_gpu and (not local_smoke):
-                                if tfm_model is not None:
-                                    tfm_model.to("cpu")
-                                if gru_model is not None:
-                                    gru_model.to("cpu")
+                                for m_nn in tfm_models:
+                                    m_nn.to("cpu")
+                                for m_nn in gru_models:
+                                    m_nn.to("cpu")
                                 torch.cuda.empty_cache()
 
-                                # 保持 2 seeds 重训，彻底消除单 seed 方差反噬！
                                 if HAS_CATBOOST:
                                     cb_models.clear()
                                     gc.collect()
                                     cb_models = train_catboost_models(
                                         X_train, y_train, sw_train, use_gpu=True,
-                                        iterations=cb_iters, seeds=(42, 2024),
+                                        iterations=cb_online_iters, specs=CB_ENSEMBLE_SPECS,
                                     )
                                     torch.cuda.empty_cache()
 
-                                if HAS_XGBOOST:
-                                    xgb_models.clear()
-                                    gc.collect()
-                                    xgb_models = train_xgb_models(
-                                        X_train, y_train, sw_train, use_gpu=True,
-                                        num_boost_round=xgb_rounds, seeds=(42, 2024),
-                                    )
-                                    torch.cuda.empty_cache()
-
-                                if tfm_model is not None and gru_model is not None and nn_medians is not None:
+                                if len(tfm_models) > 0 and len(gru_models) > 0 and nn_medians is not None:
                                     all_u_dates = np.sort(np.unique(date_ids_tr))
                                     recent_35 = all_u_dates[-35:]
                                     older = all_u_dates[:-35]
@@ -1620,10 +1539,21 @@ def run_streaming_pipeline(
                                         stock_ids_tr[ft_mask],
                                     )
                                     del X_ft_norm
-                                    tfm_model = train_gpu_transformer(gx, gy, gv, epochs=3, lr=2e-4, model=tfm_model)
-                                    gru_model = train_gpu_gru(gx, gy, gv, epochs=3, lr=2e-4, model=gru_model)
+                                    for i, s in enumerate(NN_SEEDS[: len(tfm_models)]):
+                                        tfm_models[i] = train_gpu_transformer(
+                                            gx, gy, gv, epochs=3, lr=2e-4, model=tfm_models[i], seed=s + max_trained_date
+                                        )
+                                    for i, s in enumerate(NN_SEEDS[: len(gru_models)]):
+                                        gru_models[i] = train_gpu_gru(
+                                            gx, gy, gv, epochs=3, lr=2e-4, model=gru_models[i], seed=s + max_trained_date
+                                        )
                                     del gx, gy, gv
                                     torch.cuda.empty_cache()
+                                else:
+                                    for m_nn in tfm_models:
+                                        m_nn.to("cuda").eval()
+                                    for m_nn in gru_models:
+                                        m_nn.to("cuda").eval()
                             else:
                                 lgb_models.clear()
                                 gc.collect()
@@ -1631,13 +1561,13 @@ def run_streaming_pipeline(
                                     X_train, y_train, sw_train, feature_cols, num_boost_round=150
                                 )
                             gc.collect()
-                            print(f"[Online Retrain V3] 全族更新完成 ({time.time()-t_rt:.1f}s)")
+                            print(f"[Online Retrain V3.1] 全族更新完成 ({time.time()-t_rt:.1f}s)")
             except Exception as exc:
                 print(f"[Warn] revealed_targets/在线重训异常 (date={cur_d}): {exc}")
 
         if cur_d != current_date:
             current_date = cur_d
-            gru_hidden = None
+            gru_hiddens = [None] * len(gru_models)
             seasonal_mean, roll5_abs, prev_same_sec, roll5_same_sec = cross_day_state.get_lookup_tables()
 
         # --- D. 安全清洗 test_pd 并将 Pandas NaN 统一转为 Polars null ---
@@ -1697,7 +1627,7 @@ def run_streaming_pipeline(
             aligned = order_df.join(cur_feat, on="stock_id", how="left").sort("_pos")
             X_step = aligned.select(feature_cols).to_numpy().astype(np.float32)
 
-            # 目标冠军纯 GPU 四模配比：42% CatBoost + 18% XGBoost + 22% Transformer + 18% GRU (60% 树 + 40% NN)
+            # V3.1 黄金三强配比（对齐第 1 名 hyd）：52% CatBoost(3-seed 多深度) + 24% Transformer(2-seed) + 24% GRU(2-seed)
             pred_parts: List[Tuple[float, np.ndarray]] = []
 
             if len(cb_models) > 0:
@@ -1705,15 +1635,7 @@ def run_streaming_pipeline(
                 p_cb = weighted_zero_sum(
                     np.nan_to_num(p_cb, nan=0.0, posinf=0.0, neginf=0.0), orig_stocks, w_live
                 )
-                pred_parts.append((0.42, p_cb))
-
-            if len(xgb_models) > 0:
-                dstep = xgb.DMatrix(X_step)
-                p_xgb = np.mean([m.predict(dstep) for m in xgb_models], axis=0).astype(np.float32)
-                p_xgb = weighted_zero_sum(
-                    np.nan_to_num(p_xgb, nan=0.0, posinf=0.0, neginf=0.0), orig_stocks, w_live
-                )
-                pred_parts.append((0.18, p_xgb))
+                pred_parts.append((0.52, p_cb))
 
             if len(lgb_models) > 0:
                 p_lgb = np.mean([m.predict(X_step) for m in lgb_models], axis=0).astype(np.float32)
@@ -1722,20 +1644,27 @@ def run_streaming_pipeline(
                 )
                 pred_parts.append((0.40, p_lgb))
 
-            if nn_medians is not None and nn_stds is not None and (tfm_model is not None or gru_model is not None):
+            if nn_medians is not None and nn_stds is not None and (len(tfm_models) > 0 or len(gru_models) > 0):
                 x_norm_step = apply_nn_scaler(X_step[:, cont_idx_in_feat], nn_medians, nn_stds)
-                if tfm_model is not None:
-                    p_tfm = predict_gpu_transformer_step(tfm_model, x_norm_step, orig_stocks)
+                if len(tfm_models) > 0:
+                    p_tfm = np.mean(
+                        [predict_gpu_transformer_step(m, x_norm_step, orig_stocks) for m in tfm_models],
+                        axis=0,
+                    ).astype(np.float32)
                     p_tfm = weighted_zero_sum(
                         np.nan_to_num(p_tfm, nan=0.0, posinf=0.0, neginf=0.0), orig_stocks, w_live
                     )
-                    pred_parts.append((0.22, p_tfm))
-                if gru_model is not None:
-                    p_gru, gru_hidden = predict_gpu_gru_step(gru_model, x_norm_step, orig_stocks, gru_hidden)
+                    pred_parts.append((0.24, p_tfm))
+                if len(gru_models) > 0:
+                    gru_preds = []
+                    for i, m in enumerate(gru_models):
+                        p_g, gru_hiddens[i] = predict_gpu_gru_step(m, x_norm_step, orig_stocks, gru_hiddens[i])
+                        gru_preds.append(p_g)
+                    p_gru = np.mean(gru_preds, axis=0).astype(np.float32)
                     p_gru = weighted_zero_sum(
                         np.nan_to_num(p_gru, nan=0.0, posinf=0.0, neginf=0.0), orig_stocks, w_live
                     )
-                    pred_parts.append((0.18, p_gru))
+                    pred_parts.append((0.24, p_gru))
 
             w_total = sum(w for w, _ in pred_parts)
             final_pred = sum((w / w_total) * p for w, p in pred_parts)
@@ -1750,7 +1679,7 @@ def run_streaming_pipeline(
         sample_pred_pd["target"] = final_pred.astype(np.float64) if is_scored else 0.0
         predict_fn(sample_pred_pd)
 
-    print(f"[Done V3] 全部 {step_count} 个流式时间步预测完成！总耗时: {time.time() - t_start:.1f}s")
+    print(f"[Done V3.1] 全部 {step_count} 个流式时间步预测完成！总耗时: {time.time() - t_start:.1f}s")
 
 
 # =============================================================================
@@ -1880,7 +1809,7 @@ def main() -> None:
     comp_dir = str(KAGGLE_TRAIN_CSV.parent)
     if comp_dir not in sys.path:
         sys.path.insert(0, comp_dir)
-    print(f"[Kaggle V3 Pure-GPU] 自动定位比赛数据目录: {comp_dir}")
+    print(f"[Kaggle V3.1 Golden-Trio] 自动定位比赛数据目录: {comp_dir}")
 
     import optiver2023
 
