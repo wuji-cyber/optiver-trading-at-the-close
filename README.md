@@ -71,10 +71,10 @@ flowchart LR
 | **V9 (`v3-private-5.4312`)** ⭐ | **117 维** | **纯 GPU 四模（42% CB + 18% XGB + 22% TFM + 18% GRU）+ 45d 早停校准 + 12d 全族双 seed 重训 + 双 NN Replay Buffer 3-Epoch 微调** | **25m 23s** | **`5.4312`** | **最优金牌版！单代暴降 `-0.0301`，总榜 #9 / 4,436 (Top 0.20%)，提速 4.7x** |
 | **V3.1 (`v3.1-golden-trio`)** | 117 维 | 负向消融：移除 XGBoost、套用外部 50:50 树/NN 比例（52% 3-seed CB + 24% 2-seed TFM + 24% 2-seed GRU） | ~32 min | `5.4332` | **负向消融 (`+0.0020`)**：实证非对称树多样性与本土留出集权重校准不可照抄 |
 
-### Kaggle 官方评测记录截图（V9 / `v3-private-5.4312`）
+### Kaggle 官方多版本评测证据链（V6 → V8 `1h59m` → V9 `25m23s ★ 5.4312` → V10 `5.4332`）
 
 <p align="center">
-  <img src="assets/kaggle_private_5.4312.png" alt="Kaggle Official Private Score 5.4312" width="84%"/>
+  <img src="assets/kaggle_all_versions_proof.png" alt="Kaggle Official Multi-Version Live Evaluation Proof" width="96%"/>
 </p>
 
 ---
@@ -86,7 +86,8 @@ optiver-close/
 ├── assets/
 │   ├── experiment_progression.png     # 本地 3 折 CV 特征演进 + Kaggle 实盘私榜进化双子图
 │   ├── v3_holdout_calibration.png     # 45 天时序留出集 Early Stopping 校准诊断曲线
-│   └── kaggle_private_5.4312.png      # Kaggle 官方 Private Score 5.4312 (25m 23s) 评测截图
+│   ├── kaggle_all_versions_proof.png  # Kaggle V6 / V8(1h59m) / V9(25m23s, 5.4312) / V10 四版本官方实证拼图
+│   └── kaggle_private_5.4312.png      # V9 单页高清评测截图原档
 ├── outputs/                           # 各轮消融实验评估摘要 (.json)
 ├── src/
 │   ├── config.py                      # 全局配置、字段定义与 LightGBM 探针参数
