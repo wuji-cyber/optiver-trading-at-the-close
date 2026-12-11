@@ -69,10 +69,14 @@ V3 砍掉 CPU LightGBM 改成全 GPU 后，用最后 45 天做了一次早停校
 
 复盘来看踩了两个坑：一是违背了单变量对照原则，改动全混在一起；二是不同特征集下各模型的相对强弱不同，直接照搬别人 50:50 的树/NN 比例把本身偏弱的轻量 NN 权重拉高了，而且彻底删掉非对称树（XGBoost）后，只剩对称树（CatBoost）反而损失了一部分模型多样性。
 
-### Kaggle 几次关键提交的记录截图
+### Kaggle 几次关键提交的分数、耗时与原榜位置截图
 
 <p align="center">
   <img src="assets/kaggle_all_versions_proof.png" alt="Kaggle Submissions Proof" width="95%"/>
+</p>
+
+<p align="center">
+  <img src="assets/kaggle_lb_and_runtime.png" alt="Kaggle Private Leaderboard Top 10 and Version Runtimes" width="95%"/>
 </p>
 
 ---
