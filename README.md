@@ -2,7 +2,7 @@
 
 这是我在 Kaggle **Optiver - Trading at the Close** 赛题上的个人实验与代码仓库。数据是纳斯达克 200 只成分股收盘前 10 分钟（10s 切片）的盘口快照，训练集约 524 万行。平时在 8GB 内存的 Mac 上写特征、做本地消融，全量训练和流式提交跑在 Kaggle T4 x2 GPU 上。
 
-目前最好的一版提交在 2024 隐藏测试集（Late Submission）上跑到了 **Private MAE = 5.4312**（对应原榜第 9 / 4,436 名，Commit 耗时 25m 23s，代码见 tag `v3-private-5.4312`）。后来又试了一版 V3.1，因为删了 XGBoost 且直接套用了别人的树/NN 比例，分数反而退到了 `5.4332`，一并留在下面当负向记录。
+目前最好的一版提交在 2024 隐藏测试集（Late Submission）上跑到了 **Private MAE = 5.4312**（Commit 耗时 25m 23s，代码见 tag `v3-private-5.4312`）。后来又试了一版 V3.1，因为删了 XGBoost 且直接套用了别人的树/NN 比例，分数反而退到了 `5.4332`，一并留在下面当负向记录。
 
 <p align="center">
   <img src="assets/experiment_progression.png" alt="CV and Private LB Progression" width="95%"/>
@@ -47,7 +47,7 @@
 | V4 | 77 维 | CPU LightGBM + CPU CatBoost | ~35m | `5.4618` | 早期纯 CPU 基线 |
 | V6 (`v1-private-5.4615`) | 77 维 | 50% CB GPU + 30% LGB + 20% TFM，20d 单 seed CB 重训 | ~34m | `5.4615` | 对应原榜 #47 / 4,436 |
 | V8 (`v2-five-model-online`) | 92 维 | 34% CB + 22% XGB + 16% LGB + 14% TFM + 14% GRU，10d 单 seed 重训 | 1h 59m 38s | `5.4613` | 几乎没涨，CPU LGB 占了 100 分钟 |
-| **V9 (`v3-private-5.4312`)** | **117 维** | **42% CB + 18% XGB + 22% TFM + 18% GRU（全 GPU）+ 45d 早停校准 + 12d 全模型重训** | **25m 23s** | **`5.4312`** | **最好版本（原榜 #9 / 4,436）** |
+| **V9 (`v3-private-5.4312`)** | **117 维** | **42% CB + 18% XGB + 22% TFM + 18% GRU（全 GPU）+ 45d 早停校准 + 12d 全模型重训** | **25m 23s** | **`5.4312`** | **最好版本** |
 | V10 (`v3.1-golden-trio`) | 117 维 | 去掉 XGB，改为 52% CB (3-seed) + 24% TFM (2-seed) + 24% GRU (2-seed) | 36m 23s | `5.4332` | 负向实验（回退 `+0.0020`） |
 
 ### 1. V2 为什么卡在 5.4613，V3 为什么降到了 5.4312？
